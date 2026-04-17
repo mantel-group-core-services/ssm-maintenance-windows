@@ -1,5 +1,6 @@
 resource "aws_resourcegroups_group" "main" {
-  name = var.maintenance_window_name
+  count = var.target_all_instances ? 0 : 1
+  name  = var.maintenance_window_name
 
   resource_query {
     query = <<JSON
@@ -19,6 +20,8 @@ JSON
 }
 
 resource "aws_ssm_document" "dnf_releasever" {
+  count = var.scan_only ? 0 : 1
+
   document_format = "YAML"
   document_type   = "Command"
   name            = "${var.maintenance_window_name}-configure-dnf"
@@ -50,27 +53,44 @@ resource "aws_ssm_maintenance_window" "main" {
   schedule_timezone          = var.schedule_timezone
 }
 
-resource "aws_ssm_maintenance_window_target" "main" {
+resource "aws_ssm_maintenance_window_target" "tagged" {
+  count         = var.target_all_instances ? 0 : 1
   window_id     = aws_ssm_maintenance_window.main.id
   resource_type = "RESOURCE_GROUP"
   targets {
     key    = "resource-groups:Name"
-    values = [aws_resourcegroups_group.main.name]
+    values = [aws_resourcegroups_group.main[0].name]
   }
 }
 
+resource "aws_ssm_maintenance_window_target" "all_instances" {
+  count         = var.target_all_instances ? 1 : 0
+  window_id     = aws_ssm_maintenance_window.main.id
+  resource_type = "INSTANCE"
+  targets {
+    key    = "tag-key"
+    values = [var.target_all_tag_key]
+  }
+}
+
+locals {
+  window_target_id = var.target_all_instances ? aws_ssm_maintenance_window_target.all_instances[0].id : aws_ssm_maintenance_window_target.tagged[0].id
+}
+
 resource "aws_ssm_maintenance_window_task" "dnf_config" {
+  count = var.scan_only ? 0 : 1
+
   max_concurrency = var.max_concurrency
   max_errors      = var.max_errors
   name            = "${var.maintenance_window_name}-configure-dnf"
   priority        = 5
-  task_arn        = aws_ssm_document.dnf_releasever.arn
+  task_arn        = aws_ssm_document.dnf_releasever[0].arn
   task_type       = "RUN_COMMAND"
   window_id       = aws_ssm_maintenance_window.main.id
 
   targets {
     key    = "WindowTargetIds"
-    values = [aws_ssm_maintenance_window_target.main.id]
+    values = [local.window_target_id]
   }
 
   task_invocation_parameters {
@@ -81,6 +101,8 @@ resource "aws_ssm_maintenance_window_task" "dnf_config" {
 }
 
 resource "aws_ssm_maintenance_window_task" "install_os_patches" {
+  count = var.scan_only ? 0 : 1
+
   window_id       = aws_ssm_maintenance_window.main.id
   name            = "${var.maintenance_window_name}-install-patches"
   task_arn        = "AWS-RunPatchBaseline"
@@ -91,7 +113,7 @@ resource "aws_ssm_maintenance_window_task" "install_os_patches" {
 
   targets {
     key    = "WindowTargetIds"
-    values = [aws_ssm_maintenance_window_target.main.id]
+    values = [local.window_target_id]
   }
 
   task_invocation_parameters {
@@ -126,7 +148,7 @@ resource "aws_ssm_maintenance_window_task" "scan" {
 
   targets {
     key    = "WindowTargetIds"
-    values = ["${aws_ssm_maintenance_window_target.main.id}"]
+    values = ["${local.window_target_id}"]
   }
 
   task_invocation_parameters {
@@ -151,7 +173,7 @@ resource "aws_ssm_maintenance_window_task" "scan" {
 }
 
 resource "aws_ssm_maintenance_window_task" "update_ssm_agent" {
-  count = var.update_ssm_agent ? 1 : 0
+  count = var.scan_only ? 0 : (var.update_ssm_agent ? 1 : 0)
 
   window_id       = aws_ssm_maintenance_window.main.id
   name            = "${var.maintenance_window_name}-updateSSM"
@@ -163,12 +185,12 @@ resource "aws_ssm_maintenance_window_task" "update_ssm_agent" {
 
   targets {
     key    = "WindowTargetIds"
-    values = ["${aws_ssm_maintenance_window_target.main.id}"]
+    values = ["${local.window_target_id}"]
   }
 }
 
 resource "aws_ssm_maintenance_window_task" "update_cloudwatch_agent" {
-  count = var.update_cloudwatch_agent ? 1 : 0
+  count = var.scan_only ? 0 : (var.update_cloudwatch_agent ? 1 : 0)
 
   window_id       = aws_ssm_maintenance_window.main.id
   name            = "${var.maintenance_window_name}-updateSSM"
@@ -180,7 +202,7 @@ resource "aws_ssm_maintenance_window_task" "update_cloudwatch_agent" {
 
   targets {
     key    = "WindowTargetIds"
-    values = ["${aws_ssm_maintenance_window_target.main.id}"]
+    values = ["${local.window_target_id}"]
   }
 
   task_invocation_parameters {

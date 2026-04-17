@@ -72,6 +72,24 @@ variable "target_tag_value" {
   description = "The value for the EC2 Instance Tag that is used to target resources for the Maintenance Window"
 }
 
+variable "scan_only" {
+  type        = bool
+  description = "When true, skips the install patches and dnf configuration tasks. Only the reporting scan will run. Useful for older instances where patching is not yet safe."
+  default     = false
+}
+
+variable "target_all_instances" {
+  type        = bool
+  description = "When true, targets all SSM-managed EC2 instances regardless of tags, instead of using a tag-filtered Resource Group. Intended for use with scan_only = true to replicate a global scan window."
+  default     = false
+}
+
+variable "target_all_tag_key" {
+  type        = string
+  description = "The tag key used to broadly target instances when target_all_instances = true. Matches all instances that have this tag key regardless of its value. Defaults to 'Name', which is present on virtually all EC2 instances."
+  default     = "Name"
+}
+
 variable "update_cloudwatch_agent" {
   type        = bool
   description = <<EOF
