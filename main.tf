@@ -138,6 +138,8 @@ resource "aws_ssm_maintenance_window_task" "install_os_patches" {
 }
 
 resource "aws_ssm_maintenance_window_task" "scan" {
+  count = var.reporting_scan ? 1 : 0
+
   window_id       = aws_ssm_maintenance_window.main.id
   name            = "${var.maintenance_window_name}-reporting-scan"
   task_arn        = "AWS-RunPatchBaseline"
