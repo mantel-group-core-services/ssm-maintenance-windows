@@ -90,12 +90,6 @@ variable "target_all_tag_key" {
   default     = "Name"
 }
 
-variable "reporting_scan" {
-  type        = bool
-  description = "Determines whether to include a reporting scan task in the Maintenance Window. Disable this if you only want the install task to run, e.g. to replicate a minimal existing window."
-  default     = true
-}
-
 variable "update_cloudwatch_agent" {
   type        = bool
   description = <<EOF
